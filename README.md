@@ -107,7 +107,7 @@ Make sure you have installed:
 
 ### 4. Run the Development Server
 
-` npm run dev `
+` npm run dev:all `
 
 ### 5. Open the Application
 Visit:
