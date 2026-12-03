@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -6,112 +5,104 @@ import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
-  Copy,
-  FileCode2,
-  Info,
-  UserRound,
   Code2,
+  Copy,
+  Info,
+  RefreshCw,
 } from "lucide-react";
 
-const fileDetails: Record<
-  string,
-  {
-    path: string;
-    language: string;
-    lines: number;
-    context: string;
-    code: { number: number; content: string; highlighted?: boolean }[];
-  }
-> = {
-  "orderService.ts": {
-    path: "src/services/orderService.ts",
-    language: "TypeScript",
-    lines: 244,
-    context: "Order approval threshold validation",
-    code: [
-      { number: 45, content: "import { ApprovalResult, ApprovalStatus } from '../types/workflow';" },
-      { number: 46, content: "import { OrderRepository } from '../repositories/orderRepo';" },
-      { number: 47, content: "" },
-      { number: 48, content: "// Order validation against workflow thresholds" },
-      { number: 49, content: "public async evaluateOrderApproval(orderId: string, amount: number): Promise<ApprovalResult> {" },
-      { number: 50, content: "  const order = await this.repo.findById(orderId);" },
-      { number: 51, content: "  // [AFFECTED SECTION] Semantic match to 'Approve Order'", highlighted: true },
-      { number: 52, content: "  if (order.totalAmount >= 10000.00) {", highlighted: true },
-      { number: 53, content: "    return { status: ApprovalStatus.PENDING_SENIOR_REVIEW, threshold: 10000 };", highlighted: true },
-      { number: 54, content: "  }", highlighted: true },
-      { number: 55, content: "  return this.proceedToFulfillment(order);", highlighted: true },
-      { number: 56, content: "}", highlighted: true },
-      { number: 57, content: "" },
-      { number: 58, content: "private async proceedToFulfillment(order: OrderRecord): Promise<void> {" },
-      { number: 59, content: "  await this.dispatchEngine.triggerWorkflowEvent(order.id, 'ORDER_APPROVED');" },
-      { number: 60, content: "  return { status: ApprovalStatus.APPROVED, timestamp: Date.now() };" },
-    ],
-  },
+import {
+  type FileDetail,
+  getAnalysis,
+  getFileDetail,
+  getLatestAnalysisId,
+} from "@/lib/api";
 
-  "orderController.ts": {
-    path: "src/controllers/orderController.ts",
-    language: "TypeScript",
-    lines: 182,
-    context: "Order approval request handling",
-    code: [
-      { number: 30, content: "import { Request, Response } from 'express';" },
-      { number: 31, content: "import { OrderService } from '../services/orderService';" },
-      { number: 32, content: "" },
-      { number: 33, content: "// Handles incoming order approval requests" },
-      { number: 34, content: "export class OrderController {" },
-      { number: 35, content: "  constructor(private orderService: OrderService) {}" },
-      { number: 36, content: "" },
-      { number: 37, content: "  async approveOrder(req: Request, res: Response) {", highlighted: true },
-      { number: 38, content: "    const { orderId } = req.params;", highlighted: true },
-      { number: 39, content: "    const result = await this.orderService.evaluateOrderApproval(orderId, req.body.amount);", highlighted: true },
-      { number: 40, content: "    return res.status(200).json(result);", highlighted: true },
-      { number: 41, content: "  }", highlighted: true },
-      { number: 42, content: "}" },
-    ],
-  },
-
-  "orderRepository.ts": {
-    path: "src/repositories/orderRepository.ts",
-    language: "TypeScript",
-    lines: 310,
-    context: "Retrieving order data for approval",
-    code: [
-      { number: 70, content: "import { Database } from '../config/database';" },
-      { number: 71, content: "import { OrderRecord } from '../types/order';" },
-      { number: 72, content: "" },
-      { number: 73, content: "export class OrderRepository {" },
-      { number: 74, content: "  constructor(private db: Database) {}" },
-      { number: 75, content: "" },
-      { number: 76, content: "  async findById(orderId: string): Promise<OrderRecord> {", highlighted: true },
-      { number: 77, content: "    const query = 'SELECT * FROM orders WHERE id = ?';", highlighted: true },
-      { number: 78, content: "    const result = await this.db.execute(query, [orderId]);", highlighted: true },
-      { number: 79, content: "    return result.rows[0] as OrderRecord;", highlighted: true },
-      { number: 80, content: "  }", highlighted: true },
-      { number: 81, content: "}" },
-    ],
-  },
+const STATUS_STYLES: Record<string, string> = {
+  Added: "bg-[#F2DDCC] text-[#80583E]",
+  Modified: "bg-[#FFDCC9] text-[#994A18]",
+  Deleted: "bg-[#F5D5D0] text-[#8A2C1F]",
 };
 
+type Status = "loading" | "ready" | "empty" | "error";
+
 export default function CodeInspectorPage() {
-  const [fileName, setFileName] = useState("orderService.ts");
+  const [detail, setDetail] = useState<FileDetail | null>(null);
+  const [runId, setRunId] = useState<string | null>(null);
+  const [status, setStatus] = useState<Status>("loading");
+  const [error, setError] = useState("");
+  const [isSwitching, setIsSwitching] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  // Resolve ?run=&file= (falling back to the latest analysis and its top file).
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const selectedFile = params.get("file");
-
-    if (selectedFile && fileDetails[selectedFile]) {
-      setFileName(selectedFile);
-    }
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const run = params.get("run") ?? (await getLatestAnalysisId());
+        if (!run) {
+          if (!cancelled) setStatus("empty");
+          return;
+        }
+        let fileId = params.get("file");
+        if (!fileId) {
+          const analysis = await getAnalysis(run);
+          fileId = analysis.affected_files[0]?.id ?? null;
+        }
+        if (!fileId) {
+          if (!cancelled) setStatus("empty");
+          return;
+        }
+        const result = await getFileDetail(run, fileId, params.get("chunk") ?? undefined);
+        if (!cancelled) {
+          setRunId(run);
+          setDetail(result);
+          setStatus("ready");
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Could not load the code detail.");
+          setStatus("error");
+        }
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const currentFile = fileDetails[fileName] ?? fileDetails["orderService.ts"];
+  const showSegment = async (chunkId: string) => {
+    if (!detail || !runId || chunkId === detail.primary_match) return;
+    setIsSwitching(true);
+    try {
+      setDetail(await getFileDetail(runId, detail.id, chunkId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load that section.");
+    } finally {
+      setIsSwitching(false);
+    }
+  };
+
+  if (status !== "ready" || !detail || !runId) {
+    return <PageState status={status} error={error} />;
+  }
+
+  const currentFile = detail;
+  const affectedLines = currentFile.code.filter((line) => line.highlighted);
+  const firstLine = currentFile.code[0]?.number ?? 1;
+  const lastLine = currentFile.code[currentFile.code.length - 1]?.number ?? firstLine;
+  const activity = currentFile.bpmn_activity;
+  const changeDetail = activity.details.find(
+    (d) => !["connections", "source", "target", "documentation"].includes(d.field)
+  );
+  const alignment = currentFile.alignment.relevance / 100;
 
   const copyCode = async () => {
     try {
-      await navigator.clipboard.writeText(
-        currentFile.code.map((line) => line.content).join("\n")
-      );
+      const lines = affectedLines.length ? affectedLines : currentFile.code;
+      await navigator.clipboard.writeText(lines.map((line) => line.content).join("\n"));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -140,7 +131,7 @@ export default function CodeInspectorPage() {
             </h1>
 
             <span className="rounded-md bg-[#EEDDD0] px-3 py-1.5 font-serif text-xs text-[#5F493B]">
-              Project: E-commerce Management System
+              Project: {currentFile.project}
             </span>
           </div>
 
@@ -154,7 +145,7 @@ export default function CodeInspectorPage() {
 
             <div>
               <p className="text-sm font-semibold text-black">
-                {fileName}
+                {currentFile.name}
                 <span className="ml-2 text-xs font-normal text-[#F28C45]">
                   ● {currentFile.language}
                 </span>
@@ -167,6 +158,12 @@ export default function CodeInspectorPage() {
             <Copy size={20} className="ml-2 text-black" />
           </button>
         </div>
+
+        {error && (
+          <p className="mb-6 rounded-lg bg-[#F5D5D0] px-4 py-3 font-mono text-sm text-[#8A2C1F]">
+            {error}
+          </p>
+        )}
 
         {/* Main Content */}
         <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-[minmax(0,1.9fr)_minmax(340px,1fr)]">
@@ -184,12 +181,13 @@ export default function CodeInspectorPage() {
                 </div>
 
                 <span className="font-mono text-[11px] text-black">
-                  Lines {currentFile.code[0].number}–{currentFile.code[currentFile.code.length - 1].number}
+                  Lines {firstLine}–{lastLine}
                   {" "}• Context: {currentFile.context}
                 </span>
               </div>
 
-              <span className="rounded bg-[#896953] px-2 py-1 font-mono text-[10px] text-white">
+              <span className="flex items-center gap-1 rounded bg-[#896953] px-2 py-1 font-mono text-[10px] text-white">
+                {isSwitching && <RefreshCw size={10} className="animate-spin" />}
                 ● Highlighted
               </span>
             </div>
@@ -219,7 +217,7 @@ export default function CodeInspectorPage() {
                         line.highlighted
                           ? "text-[#A65A29]"
                           : "text-[#555555]"
-                      }`}
+                      } ${line.matched ? "font-semibold" : ""}`}
                     >
                       {line.content}
                     </pre>
@@ -230,11 +228,11 @@ export default function CodeInspectorPage() {
 
             {/* Editor Footer */}
             <div className="flex flex-wrap items-center justify-between gap-3 bg-[#EEE9E5] px-4 py-4 font-mono text-[11px] text-black">
-              <span>UTF-8&nbsp;&nbsp; {currentFile.language} (ES2022)&nbsp;&nbsp; Target: Node v20</span>
+              <span>UTF-8&nbsp;&nbsp; {currentFile.language}&nbsp;&nbsp; {currentFile.lines} lines</span>
 
               <span className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-[#F28C45]" />
-                Syntactic Map Synced
+                Bold lines contain matched terms
               </span>
             </div>
           </section>
@@ -247,35 +245,47 @@ export default function CodeInspectorPage() {
               </h2>
 
               <span className="rounded-full bg-[#F5DFCE] px-3 py-1 font-mono text-xs text-[#896953]">
-                94% Relevance
+                {currentFile.alignment.relevance}% Relevance
               </span>
             </div>
 
             {/* BPMN Activity */}
             <div className="mb-4 rounded-lg bg-[#F5F2F0] p-3">
               <p className="mb-2 font-mono text-xs text-[#5F493B]">
-                BPMN Activity Node
+                BPMN {activity.type ?? "Activity"} Node
               </p>
 
               <p className="flex items-center gap-2 text-sm font-semibold text-black">
-                <CheckCircle2 size={16} className="text-[#B45B17]" />
-                Approve Order
+                <CheckCircle2 size={16} className="shrink-0 text-[#B45B17]" />
+                {activity.title}
               </p>
+
+              {activity.previous_title && (
+                <p className="mt-1 font-mono text-[11px] text-[#896953]">
+                  Previously: {activity.previous_title}
+                </p>
+              )}
 
               <div className="mt-5 flex justify-between gap-3 font-mono text-xs">
                 <div>
                   <p className="mb-1 text-[#5F493B]">Change Type</p>
-                  <span className="rounded bg-[#FFDCC9] px-2 py-1 text-[#994A18]">
-                    Modified
+                  <span
+                    className={`rounded px-2 py-1 ${
+                      STATUS_STYLES[activity.status] ?? STATUS_STYLES.Modified
+                    }`}
+                  >
+                    {activity.status}
                   </span>
                 </div>
 
-                <div className="text-right">
-                  <p className="mb-1 text-[#5F493B]">Threshold State</p>
-                  <p className="font-semibold text-[#A65A29]">
-                    ≥ $10,000.00
-                  </p>
-                </div>
+                {changeDetail && (
+                  <div className="min-w-0 text-right">
+                    <p className="mb-1 text-[#5F493B]">{changeDetail.label}</p>
+                    <p className="break-words font-semibold text-[#A65A29]">
+                      {changeDetail.before || "—"} → {changeDetail.after || "—"}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -286,8 +296,7 @@ export default function CodeInspectorPage() {
               </h3>
 
               <p className="font-mono text-[13px] leading-6 text-[#5F493B]">
-                This code section handles order validation and approval,
-                which is semantically related to the modified BPMN activity.
+                {currentFile.retrieval_explanation}
               </p>
             </div>
 
@@ -299,17 +308,26 @@ export default function CodeInspectorPage() {
                 </p>
 
                 <span className="font-mono text-xs text-[#C46B25]">
-                  0.942 / 1.00
+                  {alignment.toFixed(3)} / 1.00
                 </span>
               </div>
 
               <div className="h-2 overflow-hidden rounded-full bg-[#E8D9CE]">
-                <div className="h-full w-[94.2%] rounded-full bg-[#F28C45]" />
+                <div
+                  className="h-full rounded-full bg-[#F28C45]"
+                  style={{ width: `${Math.round(alignment * 1000) / 10}%` }}
+                />
               </div>
 
+              <p className="mt-2 font-mono text-[10px] text-[#896953]">
+                cosine {currentFile.alignment.similarity.toFixed(2)} · semantic{" "}
+                {currentFile.alignment.semantic.toFixed(2)} · keyword{" "}
+                {currentFile.alignment.lexical.toFixed(2)}
+              </p>
+
               <div className="mt-3 flex flex-wrap justify-between gap-2 font-mono text-[10px] text-[#896953]">
-                <span>Token: "Approve"</span>
-                <span>Symbol: evaluateOrderApproval</span>
+                {currentFile.token && <span>Token: &quot;{currentFile.token}&quot;</span>}
+                <span>Symbol: {currentFile.symbol}</span>
               </div>
             </div>
 
@@ -324,13 +342,49 @@ export default function CodeInspectorPage() {
                   </h3>
 
                   <p className="font-mono text-xs leading-[1.6] text-[#5F493B]">
-                    Verify if the newly altered BPMN conditional logic
-                    affects the senior escalation threshold from $10,000
-                    to the updated standard.
+                    {currentFile.recommended_action}
                   </p>
                 </div>
               </div>
             </div>
+
+            {/* Other matched sections in this file */}
+            {currentFile.segments.length > 1 && (
+              <div className="mt-4">
+                <h3 className="mb-2 font-mono text-sm font-semibold text-black">
+                  Matched Sections ({currentFile.segments.length})
+                </h3>
+
+                <div className="flex flex-col gap-2">
+                  {currentFile.segments.map((segment) => {
+                    const active = segment.chunk_id === currentFile.primary_match;
+                    return (
+                      <button
+                        key={`${segment.chunk_id}-${segment.change_id}`}
+                        onClick={() => showSegment(segment.chunk_id)}
+                        disabled={isSwitching}
+                        className={`rounded-lg border px-3 py-2 text-left font-mono text-[11px] transition ${
+                          active
+                            ? "border-[#F28C45] bg-[#FFF1E6]"
+                            : "border-[#E5D6CA] hover:bg-[#FFF8F2]"
+                        }`}
+                      >
+                        <span className="flex justify-between gap-2">
+                          <span className="truncate font-semibold text-black">
+                            {segment.qualified_name}
+                          </span>
+                          <span className="shrink-0 text-[#C46B25]">{segment.relevance}%</span>
+                        </span>
+                        <span className="block truncate text-[#896953]">
+                          {segment.change_status}: {segment.change_title} · lines{" "}
+                          {segment.start_line}–{segment.end_line}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Copy Code */}
             <button
@@ -345,12 +399,53 @@ export default function CodeInspectorPage() {
 
         {/* Back Button */}
         <Link
-          href="/analysis"
+          href={`/analysis?run=${encodeURIComponent(runId)}`}
           className="mt-10 inline-flex items-center gap-3 font-mono text-base text-black transition hover:text-[#F28C45]"
         >
           <ArrowLeft size={20} />
           Back to Analysis Results
         </Link>
+      </div>
+    </main>
+  );
+}
+
+function PageState({ status, error }: { status: Status; error: string }) {
+  return (
+    <main className="min-h-screen bg-[#FFF1E6] px-5 py-8 md:px-10">
+      <div className="mx-auto flex max-w-[1400px] flex-col items-center gap-4 py-24 text-center">
+        {status === "loading" && (
+          <>
+            <RefreshCw size={28} className="animate-spin text-[#F28C45]" />
+            <p className="font-mono text-sm text-[#896953]">Loading code detail...</p>
+          </>
+        )}
+
+        {status === "empty" && (
+          <>
+            <h1 className="font-mono text-2xl font-bold text-black">Nothing to inspect yet</h1>
+            <p className="font-mono text-sm text-[#896953]">
+              Run an analysis first, then choose View Code on an affected file.
+            </p>
+          </>
+        )}
+
+        {status === "error" && (
+          <>
+            <h1 className="font-mono text-2xl font-bold text-black">Could not load code detail</h1>
+            <p className="max-w-[640px] font-mono text-sm text-[#8A2C1F]">{error}</p>
+          </>
+        )}
+
+        {status !== "loading" && (
+          <Link
+            href="/analysis"
+            className="mt-2 inline-flex items-center gap-2 rounded-lg bg-[#F28C45] px-5 py-3 font-mono text-sm text-white transition hover:bg-[#E77C32]"
+          >
+            <ArrowLeft size={18} />
+            Back to Analysis Results
+          </Link>
+        )}
       </div>
     </main>
   );

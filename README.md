@@ -126,6 +126,33 @@ The initial frontend implementation has been completed, including:
 
 Note: The current frontend **still uses mock data**. BPMN parsing, change detection, Semantic Retrieval, and backend API integration have not yet been implemented.
 
+**Semantic Retrieval Backend — Implemented [ 12-11-2026 ]**
+A FastAPI service in [`backend/`](backend/README.md) provides:
+* Code Indexing: repository access (local path, Git URL, .zip), extraction of classes, functions, methods, routes and workflow handlers.
+* Semantic Retrieval: embeddings for BPMN changes and code (sentence-transformers or offline TF-IDF), similarity scoring, relevance ranking and retrieval explanations.
+* API Analysis: endpoints for running an analysis and for affected source code details (`/docs` for Swagger).
+* A typed frontend client in `src/lib/api.ts`, plus a sample repository and sample BPMN files for the demo.
+
+**Frontend and Backend Integration — Implemented [ 12-11-2026 ]**
+* Upload, Analysis Results and Code Inspector now use real results from the backend (mock data is no longer used by these pages), with loading, error and empty states.
+* The web app proxies `/api/*` to the backend, so everything is reached at `http://localhost:3000`.
+
+## Running Web + Backend Together 🚀
+One-time backend setup:
+```
+cd backend
+python -m venv .venv
+.venv\Scripts\Activate.ps1        # Windows PowerShell  (macOS/Linux: source .venv/bin/activate)
+pip install -r requirements.txt
+cd ..
+```
+Then, from the project root:
+```
+npm install
+npm run dev:all
+```
+Open `http://localhost:3000`, upload two BPMN versions (samples are in `backend/samples/bpmn/`) and start the analysis. API docs: `http://localhost:8000/docs`.
+
 ## Next Development Steps
 The following tasks are planned for the next development phase:
 

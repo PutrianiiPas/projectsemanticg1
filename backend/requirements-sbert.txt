@@ -1,0 +1,4 @@
+# Optional: dense transformer embeddings (EMBEDDING_BACKEND=auto picks these up automatically).
+# Downloads the model (~470 MB for the default multilingual MiniLM) on first use.
+-r requirements.txt
+sentence-transformers>=3.0

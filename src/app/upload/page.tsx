@@ -3,9 +3,9 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  ArrowRight,
   Clock3,
   FileText,
   Play,
@@ -15,6 +15,7 @@ import {
 
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
+import { createAnalysis } from "@/lib/api";
 
 type FileSlot = "previous" | "updated";
 
@@ -40,6 +41,8 @@ export default function UploadPage() {
     useState<SelectedFile | null>(null);
 
   const [error, setError] = useState("");
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const router = useRouter();
 
   const previousInputRef = useRef<HTMLInputElement>(null);
   const updatedInputRef = useRef<HTMLInputElement>(null);
@@ -112,7 +115,21 @@ export default function UploadPage() {
     setError("");
   };
 
-  const canAnalyze = previousFile && updatedFile;
+  const canAnalyze = Boolean(previousFile && updatedFile) && !isAnalyzing;
+
+  // Send both BPMN versions to the Semantic Retrieval backend and open the results.
+  const handleAnalyze = async () => {
+    if (!previousFile || !updatedFile) return;
+    setIsAnalyzing(true);
+    setError("");
+    try {
+      const analysis = await createAnalysis(previousFile.file, updatedFile.file);
+      router.push(`/analysis?run=${encodeURIComponent(analysis.id)}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Analysis failed.");
+      setIsAnalyzing(false);
+    }
+  };
 
   return (
     <main className="min-h-[calc(100vh-72px)] bg-bg1 px-5 py-12 md:px-10">
@@ -197,17 +214,19 @@ export default function UploadPage() {
             Back to Projects
           </Link>
 
-          <Link
-            href="/analysis"
-            className={!canAnalyze ? "pointer-events-none" : ""}
-            aria-disabled={!canAnalyze}
-            tabIndex={canAnalyze ? 0 : -1}
+          <Button
+            type="button"
+            onClick={handleAnalyze}
+            disabled={!canAnalyze}
+            className="font-mono"
           >
-            <Button disabled={!canAnalyze} className="font-mono">
+            {isAnalyzing ? (
+              <RefreshCw size={17} className="animate-spin" />
+            ) : (
               <Play size={17} />
-              Start New Analysis
-            </Button>
-          </Link>
+            )}
+            {isAnalyzing ? "Analyzing..." : "Start New Analysis"}
+          </Button>
         </div>
       </div>
     </main>

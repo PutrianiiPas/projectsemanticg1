@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  id="Definitions_OrderProcess" targetNamespace="http://example.com/ecommerce">
+  <bpmn:process id="Process_OrderFulfillment" name="Order Fulfillment" isExecutable="true">
+    <bpmn:laneSet id="LaneSet_1">
+      <bpmn:lane id="Lane_Sales" name="Sales">
+        <bpmn:flowNodeRef>StartEvent_OrderReceived</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RegisterOrder</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_SendConfirmation</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_NotifyDelay_33a</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_CancelOrder</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_OrderCancelled</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Finance" name="Finance">
+        <bpmn:flowNodeRef>Service_AuthPayment_99x</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_HighValue</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_ManualApprove_01b</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Warehouse" name="Warehouse">
+        <bpmn:flowNodeRef>Service_CheckStock</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_StockAvailable</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Service_ShipOrder</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_OrderCompleted</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="StartEvent_OrderReceived" name="Order Received">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:userTask id="Task_RegisterOrder" name="Register Customer Order">
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:serviceTask id="Service_CheckStock" name="Check Stock Availability"
+                      camunda:type="external" camunda:topic="check-stock">
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="Gateway_StockAvailable" name="Stock available?">
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_StockYes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_StockNo</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sendTask id="Task_NotifyDelay_33a" name="Send Delay Notification"
+                   camunda:type="external" camunda:topic="notify-delay">
+      <bpmn:documentation>Email the customer that items are out of stock, with the expected restock date, before the order is cancelled.</bpmn:documentation>
+      <bpmn:incoming>Flow_StockNo</bpmn:incoming>
+      <bpmn:outgoing>Flow_DelayToCancel</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:userTask id="Task_CancelOrder" name="Cancel Order">
+      <bpmn:incoming>Flow_DelayToCancel</bpmn:incoming>
+      <bpmn:outgoing>Flow_ToCancelled</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:endEvent id="EndEvent_OrderCancelled" name="Order Cancelled">
+      <bpmn:incoming>Flow_ToCancelled</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:serviceTask id="Service_AuthPayment_99x" name="Verify Payment Authorization"
+                      camunda:type="external" camunda:topic="authorize-payment">
+      <bpmn:documentation>Place an authorization hold on the customer's card and verify that the authorization is still valid before shipping.</bpmn:documentation>
+      <bpmn:incoming>Flow_StockYes</bpmn:incoming>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="Gateway_HighValue" name="High-value order?">
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+      <bpmn:outgoing>Flow_HighValue_Yes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_HighValue_No</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:userTask id="Task_ManualApprove_01b" name="Approve High-Value Order" camunda:candidateGroups="senior-finance">
+      <bpmn:documentation>A senior finance manager approves orders with a total amount of 5000 or more.</bpmn:documentation>
+      <bpmn:incoming>Flow_HighValue_Yes</bpmn:incoming>
+      <bpmn:outgoing>Flow_5</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:serviceTask id="Service_ShipOrder" name="Ship Order"
+                      camunda:type="external" camunda:topic="create-shipment">
+      <bpmn:incoming>Flow_5</bpmn:incoming>
+      <bpmn:incoming>Flow_HighValue_No</bpmn:incoming>
+      <bpmn:outgoing>Flow_6b</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sendTask id="Task_SendConfirmation" name="Send Order Confirmation"
+                   camunda:type="external" camunda:topic="send-confirmation">
+      <bpmn:incoming>Flow_6b</bpmn:incoming>
+      <bpmn:outgoing>Flow_8</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="EndEvent_OrderCompleted" name="Order Completed">
+      <bpmn:incoming>Flow_8</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_OrderReceived" targetRef="Task_RegisterOrder" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_RegisterOrder" targetRef="Service_CheckStock" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Service_CheckStock" targetRef="Gateway_StockAvailable" />
+    <bpmn:sequenceFlow id="Flow_StockYes" name="yes" sourceRef="Gateway_StockAvailable" targetRef="Service_AuthPayment_99x">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${stockAvailable}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_StockNo" name="no" sourceRef="Gateway_StockAvailable" targetRef="Task_NotifyDelay_33a">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${!stockAvailable}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DelayToCancel" sourceRef="Task_NotifyDelay_33a" targetRef="Task_CancelOrder" />
+    <bpmn:sequenceFlow id="Flow_ToCancelled" sourceRef="Task_CancelOrder" targetRef="EndEvent_OrderCancelled" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Service_AuthPayment_99x" targetRef="Gateway_HighValue" />
+    <bpmn:sequenceFlow id="Flow_HighValue_Yes" name="amount &gt;= 5000" sourceRef="Gateway_HighValue" targetRef="Task_ManualApprove_01b">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${amount &gt;= 5000}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_HighValue_No" name="amount &lt; 5000" sourceRef="Gateway_HighValue" targetRef="Service_ShipOrder">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${amount &lt; 5000}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_ManualApprove_01b" targetRef="Service_ShipOrder" />
+    <bpmn:sequenceFlow id="Flow_6b" sourceRef="Service_ShipOrder" targetRef="Task_SendConfirmation" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Task_SendConfirmation" targetRef="EndEvent_OrderCompleted" />
+  </bpmn:process>
+</bpmn:definitions>
