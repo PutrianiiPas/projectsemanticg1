@@ -73,6 +73,10 @@ The application consists of four main pages:
 |TypeScript|Type-safe development|
 |Tailwind CSS|Styling and responsive layouts|
 |Lucide React|UI icons|
+|Python|Backend language|
+|FastAPI|Uvicorn	Backend API and server
+|Ollama|Embedding model
+|scikit-learn, NumPy, SciPy|TF-IDF option and similarity calculation
 
 ## Project Structure 🗂️
 ```
@@ -106,6 +110,10 @@ Make sure you have installed:
 * Node.js (LTS version recommended)
 * npm
 * Git
+* Python 3 with pip (backend)
+* Ollama (default embedding model, optional when using TF-IDF)
+
+
 ### 1. Clone the Repository
 
 ` git clone ttps://github.com/PutrianiiPas/projectsemanticg1.git `
@@ -165,6 +173,52 @@ npm install
 npm run dev:all
 ```
 Open `http://localhost:3000`, upload two BPMN versions (samples are in `backend/samples/bpmn/`) and start the analysis. API docs: `http://localhost:8000/docs`.
+
+## Set Up Ollama
+
+The backend uses Ollama to create the embeddings, so Ollama must be running before the application starts.
+
+1. Install Ollama from https://ollama.com and open it.
+2. Download the model (once):
+```
+ollama pull llama3.2
+```
+3. Check that llama3.2 appears in the list:
+```
+ollama list
+```
+4. From the project root, start the application:
+```
+npm run dev:all
+```
+The first start takes longer because the sample repository is indexed.
+
+## Try the Sample Analysis 🧪
+1. Open http://localhost:3000 and click Start New Analysis.
+2. Previous version: backend/samples/bpmn/order_process_v1.bpmn
+3. Updated version: backend/samples/bpmn/order_process_v2.bpmn
+4. Click Start New Analysis, then View Code on any result.
+
+## Sample Data 📁
+|Data|Location|
+|BPMN pair (before and after)|backend/samples/bpmn/|
+|Target repository (small e-commerce system)|backend/samples/repos/ecommerce-management-system/|
+
+
+## Troubleshooting 🔧
+|Problem|Solution|
+|"No repository has been indexed yet"|Ollama was not running or the model was missing at startup. Start Ollama, run ollama pull llama3.2, and restart the application, or use Option A.|
+|"Cannot reach the analysis backend"|Use npm run dev:all. npm run dev starts the web app only.|
+|The API does not start|Repeat the backend setup and check that backend/.venv exists.|
+|Port 3000 or 8000 is already in use|Close the other program that uses the port, then start again.|
+
+
+## Limitations ⚠️
+* Results are candidates for developer review, not proof that a file must change.
+* Relevance scores show similarity. They are not probabilities or accuracy.
+* Retrieval quality has not yet been measured against ground truth.
+* The scoring was tuned on the sample repository, which was written for this project.
+* The Home page shows the sample repository only.
 
 ## Next Development Steps
 The following tasks are planned for the next development phase:
