@@ -201,12 +201,14 @@ The first start takes longer because the sample repository is indexed.
 
 ## Sample Data 📁
 |Data|Location|
+|---|---|
 |BPMN pair (before and after)|backend/samples/bpmn/|
 |Target repository (small e-commerce system)|backend/samples/repos/ecommerce-management-system/|
 
 
 ## Troubleshooting 🔧
 |Problem|Solution|
+|---|---|
 |"No repository has been indexed yet"|Ollama was not running or the model was missing at startup. Start Ollama, run ollama pull llama3.2, and restart the application, or use Option A.|
 |"Cannot reach the analysis backend"|Use npm run dev:all. npm run dev starts the web app only.|
 |The API does not start|Repeat the backend setup and check that backend/.venv exists.|
