@@ -251,3 +251,12 @@ The following tasks are planned for the next development phase:
 * Display real BPMN change detection results.
 * Display actual affected source code and relevance scores.
 * Implement loading, error, and empty states.
+
+Status update: the first version of the four items above is implemented in this repository. The remaining work is:
+
+## 5. Evaluation and Improvement
+
+* Prepare ground truth files for the test scenarios.
+* Measure Precision@K, Recall@K, and F1@K.
+* Compare TF-IDF with embedding models on the same scenarios.
+* Test on real repositories and allow repository selection from the Home page.
