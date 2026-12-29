@@ -52,6 +52,19 @@ The application consists of four main pages:
 * Displays semantic relevance scores and retrieval explanations.
 * Provides recommended actions for developers.
 
+## How It Works 
+1. Change detection: elements in the two BPMN files are matched by ID and classified as Added, Modified, or Deleted.
+2. Code indexing: the target repository is split into chunks (functions, methods, classes, routes, and workflow handlers).
+3. Semantic retrieval: each BPMN change becomes a query and is compared with every code chunk.
+4. Ranking: each file takes the score of its best chunk, plus a small bonus when several changes point to it.
+
+score = (0.6 x semantic + 0.4 x lexical) x prior
+
+* semantic: calibrated cosine similarity between the change and the code chunk.
+* lexical: keyword matches in names, paths, comments, and code, including synonyms and shared numbers.
+* prior: a small weight based on the type of code chunk.
+
+
 ## Technology Stack 🛠️
 |Technology|Purpose|
 |---|---|
