@@ -254,7 +254,7 @@ The following tasks are planned for the next development phase:
 
 Status update: the first version of the four items above is implemented in this repository. The remaining work is:
 
-## 5. Evaluation and Improvement
+** 5. Evaluation and Improvement
 
 * Prepare ground truth files for the test scenarios.
 * Measure Precision@K, Recall@K, and F1@K.
