@@ -58,7 +58,7 @@ The application consists of four main pages:
 3. Semantic retrieval: each BPMN change becomes a query and is compared with every code chunk.
 4. Ranking: each file takes the score of its best chunk, plus a small bonus when several changes point to it.
 
-score = (0.6 x semantic + 0.4 x lexical) x prior
+  score = (0.6 x semantic + 0.4 x lexical) x prior
 
 * semantic: calibrated cosine similarity between the change and the code chunk.
 * lexical: keyword matches in names, paths, comments, and code, including synonyms and shared numbers.
